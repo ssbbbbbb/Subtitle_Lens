@@ -59,7 +59,7 @@ class HistoryCard(QFrame):
 
 class FloatingTranslatorUI(QWidget):
     translation_ready = pyqtSignal(str, str)
-    engine_ready = pyqtSignal()  # 通知 UI 主翻譯引擎已載入完成
+    engine_ready = pyqtSignal()
 
     def __init__(self):
         super().__init__()
@@ -72,7 +72,6 @@ class FloatingTranslatorUI(QWidget):
         self.translator = None
         self.is_engine_ready = False
 
-        # 先建立畫面與輕量監聽器（秒開視窗，不卡頓）
         self.ocr_worker = ScreenOCRWorker()
         self.ws_server = WebSubtitleServer(port=8765)
         self.audio_worker = LiveAudioTranscriber()
@@ -80,7 +79,6 @@ class FloatingTranslatorUI(QWidget):
         self.init_ui()
         self.connect_signals()
 
-        # 在背景執行緒載入肥大的 NLP 與離線翻譯模型
         threading.Thread(target=self._init_heavy_models, daemon=True).start()
 
     def _init_heavy_models(self):
@@ -99,6 +97,7 @@ class FloatingTranslatorUI(QWidget):
 
         self.container = QWidget(self)
         self.container.setObjectName("MainContainer")
+        # 新增 QPushButton:disabled 樣式，讓停用狀態一眼就能辨識
         self.container.setStyleSheet("""
             QWidget#MainContainer {
                 background-color: rgba(16, 18, 24, 255);
@@ -121,6 +120,10 @@ class FloatingTranslatorUI(QWidget):
             QPushButton:checked {
                 background-color: #2563EB;
                 color: #FFFFFF;
+            }
+            QPushButton:disabled {
+                background-color: rgba(255, 255, 255, 8);
+                color: rgba(255, 255, 255, 70);
             }
         """)
 
@@ -165,22 +168,22 @@ class FloatingTranslatorUI(QWidget):
         row2.setSpacing(8)
         self.type_group = QButtonGroup(self)
 
-        btn_sent = QPushButton("📝 整句翻譯")
-        btn_sent.setCheckable(True)
-        btn_sent.setChecked(True)
-        btn_sent.clicked.connect(lambda: self.change_trans_type("sentence"))
+        self.btn_sent = QPushButton("📝 整句翻譯")
+        self.btn_sent.setCheckable(True)
+        self.btn_sent.setChecked(True)
+        self.btn_sent.clicked.connect(lambda: self.change_trans_type("sentence"))
 
-        btn_vocab = QPushButton("🔤 難字/片語過濾")
-        btn_vocab.setCheckable(True)
-        btn_vocab.clicked.connect(lambda: self.change_trans_type("vocab"))
+        self.btn_vocab = QPushButton("🔤 難字/片語過濾")
+        self.btn_vocab.setCheckable(True)
+        self.btn_vocab.clicked.connect(lambda: self.change_trans_type("vocab"))
 
-        self.type_group.addButton(btn_sent)
-        self.type_group.addButton(btn_vocab)
-        row2.addWidget(btn_sent)
-        row2.addWidget(btn_vocab)
+        self.type_group.addButton(self.btn_sent)
+        self.type_group.addButton(self.btn_vocab)
+        row2.addWidget(self.btn_sent)
+        row2.addWidget(self.btn_vocab)
         layout.addLayout(row2)
 
-        # --- 狀態提示列（初始顯示準備中黃色提示） ---
+        # --- 狀態提示列 ---
         self.lbl_status = QLabel("⏳ 正在背景載入 AI 翻譯模型，請稍候...")
         self.lbl_status.setFont(QFont("Microsoft JhengHei", 11))
         self.lbl_status.setStyleSheet("color: #FBBF24; background: transparent; border: none;")
@@ -235,6 +238,15 @@ class FloatingTranslatorUI(QWidget):
         self.ocr_worker.set_mode(mode)
         self.audio_worker.set_active(mode == "audio")
 
+        # 滑鼠模式時強制鎖定為「整句翻譯」並停用「難字/片語過濾」
+        if mode == "mouse":
+            self.trans_type = "sentence"
+            self.btn_sent.setChecked(True)
+            self.btn_vocab.setChecked(False)
+            self.btn_vocab.setEnabled(False)
+        else:
+            self.btn_vocab.setEnabled(True)
+
         if not self.is_engine_ready:
             self.lbl_status.setStyleSheet("color: #FBBF24; background: transparent; border: none;")
             self.lbl_status.setText("⏳ AI 翻譯模型仍在初始化中，請稍候幾秒...")
@@ -248,12 +260,15 @@ class FloatingTranslatorUI(QWidget):
         self.lbl_status.setStyleSheet("color: #9CA3AF; background: transparent; border: none;")
         status_map = {
             "off": "已暫停偵測",
-            "web": "🌐 網頁監聽中（Netflix / YouTube 字幕 / 網頁選字）",
-            "mouse": "🖱 滑鼠翻譯中（拖曳反黑或雙擊單字即翻譯）"
+            "web": "🌐 網頁監聽中（Netflix / YouTube 字幕）",
+            "mouse": "🖱 滑鼠翻譯中（拖曳反黑或雙擊單字即直接翻譯）"
         }
         self.lbl_status.setText(f"狀態：{status_map[mode]}")
 
     def change_trans_type(self, t_type: str):
+        # 滑鼠模式下不允許切換至難字過濾
+        if self.current_mode == "mouse" and t_type == "vocab":
+            return
         self.trans_type = t_type
         if self.last_raw_text and self.is_engine_ready:
             text_to_reprocess = self.last_raw_text
