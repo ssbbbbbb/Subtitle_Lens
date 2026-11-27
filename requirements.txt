@@ -1,0 +1,11 @@
+PyQt6
+numpy<2
+pynput
+pyperclip
+spacy
+wordfreq
+websockets
+argostranslate
+opencc-python-reimplemented
+soundcard
+faster-whisper
