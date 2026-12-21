@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Smart Screen Translator Bridge",
+  "version": "1.4",
+  "description": "即時攔截 Netflix 與 YouTube 字幕至桌面翻譯面板",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["interceptor.js"],
+      "all_frames": true,
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ]
+}
